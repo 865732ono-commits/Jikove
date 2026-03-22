@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>陸上クラブ記録管理（GitHub Pages版）</title>
+
+  <style>
+    body {
+      font-family: sans-serif;
+      margin: 0;
+      padding: 16px;
+      background: #f5f5f5;
+    }
+    h1, h2 {
+      text-align: center;
+    }
+    .card {
+      background: white;
+      padding: 16px;
+      border-radius: 12px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+    input, select, button {
+      width: 100%;
+      padding: 14px;
+      margin-top: 10px;
+      font-size: 16px;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+      box-sizing: border-box;
+    }
+    button {
+      background: #007bff;
+      color: white;
+      border: none;
+      font-weight: bold;
+    }
+    button:active {
+      opacity: 0.8;
+    }
+    #recordsTable {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    #recordsTable th, #recordsTable td {
+      padding: 8px;
+      border: 1px solid #ddd;
+      text-align: center;
+    }
+    .scroll-x {
+      overflow-x: auto;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>陸上クラブ記録管理</h1>
+
+  <!-- 記録入力 -->
+  <div class="card">
+    <h2>記録入力</h2>
+
+    <select id="playerSelect">
+      <option value="">選手を選択</option>
+      <option value="Akina">Akina</option>
+      <option value="Kontatsu">Kontatsu</option>
+      <option value="Yosuke">Yosuke</option>
+    </select>
+
+    <select id="event">
+      <option value="100m">100m</option>
+      <option value="200m">200m</option>
+      <option value="400m">400m</option>
+      <option value="800m">800m</option>
+      <option value="1500m">1500m</option>
+      <option value="3000m">3000m</option>
+      <option value="long_jump">幅跳び</option>
+      <option value="high_jump">高跳び</option>
+      <option value="shot_put">砲丸投げ</option>
+    </select>
+
+    <!-- 分秒入力 -->
+    <input id="minInput" type="number" placeholder="分（タイム種目のみ）">
+    <input id="secInput" type="number" step="0.01" placeholder="秒（タイム種目のみ）">
+
+    <!-- 跳躍・投擲用 -->
+    <input id="valueInput" type="number" step="0.01" placeholder="距離（跳躍・投擲種目のみ）">
+
+    <button id="saveRecordBtn">記録を保存</button>
+    <p id="saveMessage" style="color:green;"></p>
+  </div>
+
+  <!-- 全員の最新記録 -->
+  <div class="card">
+    <h2>全員の最新記録</h2>
+    <button id="reloadBtn">最新の記録を読み込む</button>
+    <div class="scroll-x">
+      <table id="recordsTable">
+        <thead>
+          <tr>
+            <th>選手</th>
+            <th>種目</th>
+            <th>記録</th>
+            <th>更新日時</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 種目別ランキング -->
+  <div class="card">
+    <h2>種目別ランキング</h2>
+    <select id="rankEvent">
+      <option value="100m">100m</option>
+      <option value="200m">200m</option>
+      <option value="400m">400m</option>
+      <option value="800m">800m</option>
+      <option value="1500m">1500m</option>
+      <option value="3000m">3000m</option>
+      <option value="long_jump">幅跳び</option>
+      <option value="high_jump">高跳び</option>
+      <option value="shot_put">砲丸投げ</option>
+    </select>
+    <button id="showRankingBtn">ランキング表示</button>
+    <div id="rankingArea" style="margin-top:10px;"></div>
+  </div>
+
+  <!-- 記録推移グラフ -->
+  <div class="card">
+    <h2>記録推移グラフ</h2>
+
+    <select id="graphUserSelect">
+      <option value="">選手を選択</option>
+      <option value="Akina">Akina</option>
+      <option value="Kontatsu">Kontatsu</option>
+      <option value="Yosuke">Yosuke</option>
+    </select>
+
+    <select id="graphEventSelect">
+      <option value="100m">100m</option>
+      <option value="200m">200m</option>
+      <option value="400m">400m</option>
+      <option value="800m">800m</option>
+      <option value="1500m">1500m</option>
+      <option value="3000m">3000m</option>
+      <option value="long_jump">幅跳び</option>
+      <option value="high_jump">高跳び</option>
+      <option value="shot_put">砲丸投げ</option>
+    </select>
+
+    <button id="showGraphBtn">グラフ表示</button>
+
+    <canvas id="recordChart" style="margin-top:20px;"></canvas>
+  </div>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <!-- アプリコード（LocalStorage版） -->
+  <script>
+    const timeEvents = ["100m","200m","400m","800m","1500m","3000m"];
+
+    const playerSelect = document.getElementById("playerSelect");
+    const eventSelect = document.getElementById("event");
+    const minInput = document.getElementById("minInput");
+    const secInput = document.getElementById("secInput");
+    const valueInput = document.getElementById("valueInput");
+    const saveRecordBtn = document.getElementById("saveRecordBtn");
+    const saveMessage = document.getElementById("saveMessage");
+
+    const reloadBtn = document.getElementById("reloadBtn");
+    const recordsTableBody = document.querySelector("#recordsTable tbody");
+
+    const rankEventSelect = document.getElementById("rankEvent");
+    const showRankingBtn = document.getElementById("showRankingBtn");
+    const rankingArea = document.getElementById("rankingArea");
+
+    const graphUserSelect = document.getElementById("graphUserSelect");
+    const graphEventSelect = document.getElementById("graphEventSelect");
+    const showGraphBtn = document.getElementById("showGraphBtn");
+    let chartInstance = null;
+
+    // LocalStorage のキー
+    const STORAGE_KEY = "track_records";
+
+    function loadRecords() {
+      return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    }
+
+    function saveRecords(records) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    }
+
+    // 入力UI切り替え
+    eventSelect.addEventListener("change", () => {
+      const isTime = timeEvents.includes(eventSelect.value);
+      minInput.style.display = isTime ? "block" : "none";
+      secInput.style.display = isTime ? "block" : "none";
+      valueInput.style.display = isTime ? "none" : "block";
+    });
+    eventSelect.dispatchEvent(new Event("change"));
+
+    // 記録保存
+    saveRecordBtn.addEventListener("click", () => {
+      const playerId = playerSelect.value;
+      const eventName = eventSelect.value;
+
+      if (!playerId) {
+        saveMessage.textContent = "選手を選択してください。";
+        saveMessage.style.color = "red";
+        return;
+      }
+
+      let value;
+      let unit;
+
+      if (timeEvents.includes(eventName)) {
+        const min = Number(minInput.value || 0);
+        const sec = Number(secInput.value || 0);
+        value = min * 60 + sec;
+        unit = "sec";
+      } else {
+        value = Number(valueInput.value);
+        unit = "m";
+      }
+
+      if (!value) {
+        saveMessage.textContent = "記録を入力してください。";
+        saveMessage.style.color = "red";
+        return;
+      }
+
+      const records = loadRecords();
+      records.push({
+        userId: playerId,
+        event: eventName,
+        value,
+        unit,
+        updatedAt: new Date().toISOString()
+      });
+      saveRecords(records);
+
+      saveMessage.textContent = "保存しました。";
+      saveMessage.style.color = "green";
+      loadAllRecords();
+    });
+
+    // 最新記録一覧
+    function loadAllRecords() {
+      recordsTableBody.innerHTML = "";
+
+      const records = loadRecords().sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
+
+      const latestMap = {};
+
+      records.forEach(d => {
+        const key = `${d.userId}_${d.event}`;
+        if (!latestMap[key]) latestMap[key] = d;
+      });
+
+      Object.values(latestMap).forEach(d => {
+        const tr = document.createElement("tr");
+        const updated = new Date(d.updatedAt).toLocaleString("ja-JP");
+
+        tr.innerHTML = `
+          <td>${d.userId}</td>
+          <td>${d.event}</td>
+          <td>${formatRecord(d)}</td>
+          <td>${updated}</td>
+        `;
+        recordsTableBody.appendChild(tr);
+      });
+    }
+
+    reloadBtn.addEventListener("click", loadAllRecords);
+
+    function formatRecord(d) {
+      if (d.unit === "sec") {
+        const m = Math.floor(d.value / 60);
+        const s = (d.value % 60).toFixed(2);
+        return `${m}:${s}`;
+      }
+      return `${d.value} m`;
+    }
+
+    // ランキング
+    showRankingBtn.addEventListener("click", () => {
+      const eventName = rankEventSelect.value;
+      rankingArea.textContent = "読み込み中…";
+
+      const records = loadRecords();
+
+      const bestMap = {};
+
+      records.forEach(d => {
+        if (d.event !== eventName) return;
+
+        const key = d.userId;
+
+        if (!bestMap[key]) {
+          bestMap[key] = d;
+        } else {
+          if (d.unit === "sec") {
+            if (d.value < bestMap[key].value) bestMap[key] = d;
+          } else {
+            if (d.value > bestMap[key].value) bestMap[key] = d;
+          }
+        }
+      });
+
+      const list = Object.values(bestMap);
+      list.sort((a, b) => a.unit === "sec" ? a.value - b.value : b.value - a.value);
+
+      rankingArea.innerHTML = list.map((r, i) => `
+        <div style="padding:10px; border-bottom:1px solid #ddd;">
+          <strong>${i + 1}位</strong>：${r.userId}<br>
+          記録：${formatRecord(r)}
+        </div>
+      `).join("");
+    });
+
+    // グラフ
+    showGraphBtn.addEventListener("click", () => {
+      const uid = graphUserSelect.value;
+      const eventName = graphEventSelect.value;
+      if (!uid) return;
+
+      const records = loadRecords()
+        .filter(d => d.userId === uid && d.event === eventName)
+        .sort((a, b) => new Date(a.updatedAt) - new Date(b.updatedAt));
+
+      const labels = records.map(d => new Date(d.updatedAt).toLocaleDateString("ja-JP"));
+      const values = records.map(d => d.value);
+
+      const ctx = document.getElementById("recordChart");
+      if (chartInstance) chartInstance.destroy();
+
+      chartInstance = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [{
+            label: "記録推移",
+            data: values,
+            borderColor: "#007bff",
+            backgroundColor: "rgba(0,123,255,0.2)",
+            tension: 0.2,
+            pointRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          scales: {
+            y: { beginAtZero: false }
+          }
+        }
+      });
+    });
+
+    // 初期ロード
+    loadAllRecords();
+  </script>
+</body>
+</html>
